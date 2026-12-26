@@ -113,3 +113,61 @@ test_that("causens throws an error if `trt_model` input is invalid", {
     regexp = "Treatment model must be a formula or a glm object."
   )
 })
+
+test_that("causens_sf retrieves ATE when U is measured and c1 = c0 = 0", {
+  for (params in parameters) {
+    for (y_type in c("continuous", "binary")) {
+      for (u_type in c("binary", "continuous")) {
+        sim_data <- simulate_data(
+          N = 20000,
+          y_type = y_type,
+          u_type = u_type,
+          alpha_uz = params$alpha_uz,
+          beta_uy = params$beta_uy,
+          seed = 123,
+          treatment_effects = params$trt_effect
+        )
+        true_ate <- if (y_type == "continuous") {
+          params$trt_effect
+        } else {
+          mean(sim_data$Y1 - sim_data$Y0)
+        }
+
+        result <- causens_sf(
+          Z ~ X.1 + X.2 + X.3 + U,
+          "Y",
+          data = sim_data,
+          c1 = 0,
+          c0 = 0
+        )
+
+        expect_equal(result$estimated_ate, true_ate, tolerance = 0.05)
+      }
+    }
+  }
+})
+
+test_that("causens_sf bootstrap CI covers ATE when U is measured", {
+  sim_data <- simulate_data(
+    N = 5000,
+    alpha_uz = 1,
+    beta_uy = 1,
+    seed = 123,
+    treatment_effects = 1,
+    informative_u = TRUE
+  )
+
+  result <- causens_sf(
+    Z ~ X.1 + X.2 + X.3 + U,
+    "Y",
+    data = sim_data,
+    c1 = 0,
+    c0 = 0,
+    bootstrap = TRUE,
+    B = 100,
+    seed = 123
+  )
+
+  expect_equal(result$estimated_ate, 1, tolerance = 0.05)
+  expect_true(result$ci[[1]] <= 1 && 1 <= result$ci[[2]])
+})
